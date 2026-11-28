@@ -593,7 +593,7 @@ function processarAudio(fala){
 
   // 1. Tipo
   let novoTipo = 'D';
-  if(/(?:receita|salário|salario|quinzena|ganho|renda)/i.test(txt)){
+  if(/(?:receita|sal[aá]rio|quinzena|ganho|renda|recebi)/i.test(txt)){
     novoTipo = 'R';
   }
   if(novoTipo !== tipo) setTipo(novoTipo);
@@ -609,18 +609,23 @@ function processarAudio(fala){
       }
     }
     if(!p2Nome){
-      const outros = D.pessoas.filter(p=>p !== 'Arthur');
+      const outros = D.pessoas.filter(p=>p.toLowerCase() !== 'arthur');
       if(outros.length) p2Nome = outros[0];
     }
   }
 
-  // 3. Pessoa
+  // 3. Pessoa dona
   let pessoaDona = 'Arthur';
   for(const p of D.pessoas){
-    if(p !== 'Arthur' && new RegExp('\b(?:da|de|pra|para|pela)\s+' + p.toLowerCase() + '\b', 'i').test(txt)){
-      pessoaDona = p; break;
-    }else if(p !== 'Arthur' && !temDiv && new RegExp('\b' + p.toLowerCase() + '\b', 'i').test(txt)){
-      pessoaDona = p; break;
+    if(p.toLowerCase() !== 'arthur'){
+      const pl = p.toLowerCase();
+      const reDona = new RegExp('(?:^|\\s)(?:da|de|pra|para|pela)\\s+' + pl + '(?:\\s|$|[.,])', 'i');
+      const reNome = new RegExp('(?:^|\\s)' + pl + '(?:\\s|$|[.,])', 'i');
+      if(reDona.test(txt)){
+        pessoaDona = p; break;
+      } else if(!temDiv && reNome.test(txt)){
+        pessoaDona = p; break;
+      }
     }
   }
   if(D.pessoas.includes(pessoaDona)) $('l-pessoa').value = pessoaDona;
@@ -637,38 +642,50 @@ function processarAudio(fala){
     pagEscolhido = 'Cartão Nu Bank';
   }else if(/mercado\s*pago/i.test(txt)){
     pagEscolhido = 'Cartão Mercado Pago';
-  }else if(/pix/i.test(txt)){
+  }else if(/\bpix\b/i.test(txt)){
     pagEscolhido = 'Pix';
-  }else if(/dinheiro|em esp[eé]cie/i.test(txt)){
+  }else if(/\bdinheiro\b|em esp[eé]cie/i.test(txt)){
     pagEscolhido = 'Dinheiro';
-  }else if(/d[eé]bito/i.test(txt)){
+  }else if(/\bd[eé]bito\b/i.test(txt)){
     pagEscolhido = 'Cartão C6 Débito';
-  }else if(/cr[eé]dito|cart[aã]o/i.test(txt)){
+  }else if(/\bcr[eé]dito\b|cart[aã]o/i.test(txt)){
     pagEscolhido = 'Cartão C6 Crédito';
   }
   if(pagEscolhido && D.pags.some(p=>p.n===pagEscolhido)){
     $('l-pag').value = pagEscolhido;
   }
 
-  // 5. Parcelas
-  const mParc = txt.match(/(?:em\s+)?(\d{1,2})\s*(?:x|vezes|parcelas)/i);
+  // 5. Modo e Parcelas
+  let novoModo = 'U';
+  const mParc = txt.match(/\b(?:em\s+)?(\d{1,2})\s*(?:x|vezes|parcelas)\b/i);
   if(mParc && +mParc[1] > 1){
+    novoModo = 'P';
     setModo('P');
     $('l-parc').value = mParc[1];
     fillPini();
-  }else{
+  } else if(/\b(?:fixa|mensal|recorrente|todo\s+m[eê]s)\b/i.test(txt)){
+    novoModo = 'F';
+    setModo('F');
+  } else {
     setModo('U');
   }
 
   // 6. Valor
   let valNum = 0;
-  const mValCent = txt.match(/(\d+)\s*(?:reais|real)?\s*e\s*(\d{1,2})(?:\s*centavos?)?/i);
-  const mValDec = txt.match(/(?:r\$\s*)?(\d+(?:[.,]\d{1,2}))/i);
-  const mValSimp = txt.match(/(\d+)\s*(?:reais|real|conto)/i);
-  const mValDig = txt.match(/(\d+)/);
+  const mValCent = txt.match(/\b(\d+)\s*(?:reais|real)?\s*e\s*(\d{1,2})(?:\s*centavos?)?\b/i);
+  const mValDec = txt.match(/(?:r\$\s*)?\b(\d+(?:[.,]\d{1,2}))\b/i);
+  const mValSimp = txt.match(/\b(\d+)\s*(?:reais|real|conto)\b/i);
+  const txtSemParc = txt.replace(/\b(?:em\s+)?\d{1,2}\s*(?:x|vezes|parcelas)\b/gi, ' ');
+  const mValDig = txtSemParc.match(/\b(\d+)\b/);
 
   if(mValCent){
-    valNum = parseFloat(`${mValCent[1]}.${mValCent[2].padEnd(2,'0')}`);
+    let cents = mValCent[2];
+    if(mValCent[0].toLowerCase().includes('centavo') && cents.length === 1){
+      cents = '0' + cents;
+    }else if(cents.length === 1){
+      cents = cents + '0';
+    }
+    valNum = parseFloat(mValCent[1] + '.' + cents);
   }else if(mValDec){
     valNum = parseFloat(mValDec[1].replace(',', '.'));
   }else if(mValSimp){
@@ -678,48 +695,54 @@ function processarAudio(fala){
   }
   if(valNum > 0) $('l-valor').value = valNum.toFixed(2);
 
-  // 7. Descrição
-  let descLimpa = txt;
+  // 7. Descrição limpa
+  let descLimpa = ' ' + txt + ' ';
   const termosLimpar = [
-    /(?:r\$\s*)?\d+(?:[.,]\d{1,2})?\s*(?:reais|real|conto|centavos?)?/gi,
-    /no\s+pix|via\s+pix|pix/gi,
-    /no\s+dinheiro|em\s+dinheiro|em\s+esp[eé]cie|dinheiro/gi,
-    /no\s+cart[aã]o|cart[aã]o/gi,
-    /nu\s*bank|nubank/gi,
-    /c6\s*(?:cr[eé]dito|d[eé]bito)?/gi,
-    /mercado\s*pago/gi,
-    /cr[eé]dito|d[eé]bito/gi,
-    /dividid[oa]\s+com\s+[a-zà-ú]+|dividid[oa]|dividir|meio\s+a\s+meio/gi,
-    /em\s+\d+\s*(?:x|vezes|parcelas)/gi,
-    /da\s+n[eé]m|pra\s+n[eé]m|do\s+arthur/gi,
-    /comprei|lançar|lance|gastei|paguei|valor\s+de/gi
+    /\b(?:r\$\s*)?\d+(?:[.,]\d{1,2})?\s*(?:reais|real|conto|centavos?)?\b/gi,
+    /\b\d+\s*e\s*\d{1,2}(?:\s*centavos?)?\b/gi,
+    /\b\d+\b/gi,
+    /\b(?:no|na|via|pelo|com|em)?\s*pix\b/gi,
+    /\b(?:no|na|em)?\s*(?:dinheiro|esp[eé]cie)\b/gi,
+    /\b(?:no|na|com|pelo)?\s*cart[aã]o\s*(?:de\s*)?(?:cr[eé]dito|d[eé]bito)?\b/gi,
+    /\b(?:no|na|com|pelo)?\s*nu\s*bank\b|\b(?:no|na|com|pelo)?\s*nubank\b/gi,
+    /\b(?:no|na|com|pelo)?\s*c6\s*(?:bank)?\s*(?:cr[eé]dito|d[eé]bito)?\b/gi,
+    /\b(?:no|na|com|pelo)?\s*mercado\s*pago\b/gi,
+    /\b(?:no|na|com|pelo|em)?\s*(?:cr[eé]dito|d[eé]bito)\b/gi,
+    /\b(?:em\s+)?(?:\d+\s*)?(?:x|vezes|parcelas)\b/gi,
+    /\b(?:fixa|mensal|recorrente|todo\s+m[eê]s)\b/gi,
+    /\bdividid[oa]\s+(?:com\s+)?(?:a\s+|o\s+)?[a-zà-ú]+\b/gi,
+    /\b(?:dividid[oa]|dividir|meio\s+a\s+meio|50\/50|metade)\b/gi,
+    /\b(?:da|de|pra|para|pela|com\s+a)\s+n[eé]m\b|\bn[eé]m\b|\bnem\b/gi,
+    /\b(?:do|de|pra|para|pelo|com\s+o)\s+arthur\b|\barthur\b/gi,
+    /\b(?:comprei|lan[cç]ar|lance|gastei|paguei|custou|valor\s+de|despesa|receita|recebi|coloque|bote)\b/gi,
+    /\b(?:no|na|nos|nas|do|da|dos|das|de|em|para|pra|com|por|pelo|pela|e)\b/gi
   ];
-  termosLimpar.forEach(r => descLimpa = descLimpa.replace(r, ' '));
-  descLimpa = descLimpa.replace(/\s+/g, ' ').trim().replace(/^[,\.\- ]+|[,\.\- ]+$/g, '');
+  termosLimpar.forEach(r => { descLimpa = descLimpa.replace(r, ' '); });
+  descLimpa = descLimpa.replace(/\s+/g, ' ').trim().replace(/^[,,\.\- ]+|[,,\.\- ]+$/g, '');
   if(descLimpa) descLimpa = descLimpa.charAt(0).toUpperCase() + descLimpa.slice(1);
-  else descLimpa = 'Despesa';
+  else descLimpa = (novoTipo === 'R' ? 'Receita' : 'Despesa');
   $('l-desc').value = descLimpa;
 
   // 8. Categoria inteligente
   let catEscolhida = 'Outros';
-  const catsAtuais = (tipo==='D'?D.catsD.map(c=>c.n):D.catsR);
+  const catsAtuais = (novoTipo === 'D' ? D.catsD.map(c=>c.n) : D.catsR);
   for(const c of catsAtuais){
     if(txt.includes(c.toLowerCase()) || descLimpa.toLowerCase().includes(c.toLowerCase())){
       catEscolhida = c; break;
     }
   }
-  if(catEscolhida === 'Outros' && tipo === 'D'){
-    if(/padaria|mercado|supermercado|almoço|almoco|jantar|lanche|pizza|comida|hambúrguer|açaí/i.test(txt)){
+  if(catEscolhida === 'Outros' && novoTipo === 'D'){
+    if(/padaria|mercado|supermercado|almoço|almoco|jantar|lanche|pizza|comida|hambúrguer|açaí|restaurante|cafe|café|pão|pao|açougue|acougue|churrasco/i.test(txt)){
       catEscolhida = 'Alimentação';
-    }else if(/gasolina|combustível|combustivel|posto|óleo|oleo|moto|pneu|oficina/i.test(txt)){
+    }else if(/gasolina|combustível|combustivel|posto|óleo|oleo|moto|pneu|oficina|ipva|revisão|revisao/i.test(txt)){
       catEscolhida = 'Moto';
-    }else if(/uber|99|corrida/i.test(txt)){
+    }else if(/uber|99|corrida|táxi|taxi/i.test(txt)){
       catEscolhida = 'Uber';
-    }else if(/luz|água|agua|energia|aluguel|condomínio|condominio|internet/i.test(txt)){
+    }else if(/luz|água|agua|energia|aluguel|condomínio|condominio|internet|gás|gas|celular|wi-fi|wifi/i.test(txt)){
       catEscolhida = 'Moradia';
-    }else if(/cinema|praia|bar|cerveja|passeio/i.test(txt)){
+    }else if(/cinema|praia|bar|cerveja|passeio|festa|show|viagem/i.test(txt)){
       catEscolhida = 'Lazer';
-    }else if(/farmácia|farmacia|remédio|remedio|médico|medico|consulta/i.test(txt)){
+    }else if(/farmácia|farmacia|remédio|remedio|médico|medico|consulta|exame|dentista/i.test(txt)){
       catEscolhida = 'Serviços';
     }
   }
