@@ -53,6 +53,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 .pessoa .ph{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
 .pessoa .ph b{font-size:16px}
 .mini{display:flex;gap:14px;font-size:12px;color:var(--mut);margin-bottom:10px}
+.pendant{border:1px dashed var(--neg);border-radius:10px;padding:8px 10px;margin:-2px 0 10px;font-size:12px}.pendant .pt{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px}.pendant .pl{display:flex;justify-content:space-between;color:var(--mut);padding:2px 0 2px 8px}
 .hist{border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .hist .scroll{max-height:70vh;overflow:auto;-webkit-overflow-scrolling:touch}
 .hitem{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:11px 12px;border-bottom:1px solid var(--line);background:var(--panel)}
@@ -234,6 +235,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
     <p class="mut small" id="e-pinfo" style="margin-top:6px"></p>
   </div>
   <label class="check"><input type="checkbox" id="e-status"> <span id="e-lstatus">Paga</span></label>
+  <div id="e-bpp"><label class="mut small">Valor já pago (pagamento parcial)</label><input id="e-pp" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00"></div>
   <p class="mut small" id="e-grp" style="margin-top:8px"></p>
   <button class="btn" id="e-save">Salvar só este</button>
   <button class="btn sec" id="e-saveall">Salvar também nos próximos do grupo</button>
@@ -325,19 +327,30 @@ function compartilharDespesas(nome){
       const desc = l.desc || l.c || "Despesa";
       const pag = l.pag ? ` [${l.pag}]` : "";
       const parc = l.parc ? ` (${l.parc})` : (l.fixa ? " (fixa)" : "");
-      const st = l.ok ? "✅" : "⏳";
-      texto += `  ${st} ${dia} — ${desc}${parc}: ${BRL(l.v)}${pag}\n`;
+      const st = l.ok ? "✅" : (pagoDe(l)>0 ? "🟡" : "⏳");
+      const pq = (!l.ok && pagoDe(l)>0) ? ` _(pago ${BRL(pagoDe(l))}, falta ${BRL(restDe(l))})_` : "";
+      texto += `  ${st} ${dia} — ${desc}${parc}: ${BRL(l.v)}${pag}${pq}\n`;
     });
     texto += `\n`;
   });
 
   texto += `----------------------------------------\n`;
-  const totPago = sum(L.filter(l=>l.ok));
-  const totPend = total - totPago;
+  const totPago = sumPago(L);
+  const totPend = Math.max(0, total - totPago);
   texto += `*TOTAL GERAL:* ${BRL(total)}\n`;
   texto += `✅ *Pago:* ${BRL(totPago)}\n`;
   texto += `⏳ *A pagar:* ${BRL(totPend)}\n\n`;
-  texto += `_Legenda: ✅ pago | ⏳ a pagar_`;
+  const pendA = pendAnteriores(nome);
+  if(pendA.length){
+    const tA = pendA.reduce((s,x)=>s+x.v,0);
+    texto += `⚠️ *Pendente de meses anteriores:* ${BRL(tA)}\n`;
+    pendA.forEach(x=>{
+      texto += `  • ${mesCurto(x.m)}: ${BRL(x.v)}\n`;
+      x.itens.forEach(l=>{ texto += `     - ${l.desc||l.c}: falta ${BRL(restDe(l))}\n`; });
+    });
+    texto += `💰 *Total em aberto:* ${BRL(totPend + tA)}\n\n`;
+  }
+  texto += `_Legenda: ✅ pago | 🟡 pago parcial | ⏳ a pagar_`;
 
   if(navigator.clipboard && navigator.clipboard.writeText){
     navigator.clipboard.writeText(texto).catch(()=>{});
@@ -389,6 +402,17 @@ const isCred=n=>(D.pags.find(p=>p.n===n)||{}).cred;
 const mesDe=l=>((l.t==='D'?(l.venc||l.d):l.d)||'').slice(0,7); // competência: vencimento / recebimento
 const doMes=()=>D.lanc.filter(l=>mesDe(l)===mesSel);
 const sum=a=>a.reduce((s,l)=>s+(+l.v||0),0);
+/* pagamento parcial: l.pp = valor já pago de uma despesa ainda não quitada */
+const pagoDe=l=>l.ok?(+l.v||0):Math.min(+l.v||0,Math.max(0,+l.pp||0));
+const restDe=l=>Math.max(0,Math.round(((+l.v||0)-pagoDe(l))*100)/100);
+const sumPago=a=>a.reduce((s,l)=>s+pagoDe(l),0);
+const MESN=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+const mesCurto=m=>{const [a,b]=m.split('-');return (MESN[+b-1]||b)+'/'+a;};
+/* despesas de meses anteriores ao mês em tela que não foram quitadas, agrupadas por mês */
+function pendAnteriores(p){
+  const g={};D.lanc.filter(l=>l.t==='D'&&l.p===p&&mesDe(l)&&mesDe(l)<mesSel&&restDe(l)>0.004).forEach(l=>{const m=mesDe(l);(g[m]=g[m]||[]).push(l);});
+  return Object.keys(g).sort().map(m=>({m,itens:g[m],v:Math.round(g[m].reduce((s,l)=>s+restDe(l),0)*100)/100}));
+}
 function diasAte(s){const a=new Date(s+'T00:00:00'),b=new Date(hoje()+'T00:00:00');return Math.round((a-b)/864e5);}
 
 /* ---------- RESUMO ---------- */
@@ -399,7 +423,7 @@ function render(){
   const L_art = L.filter(l=>l.p===titular);
   const R_art = L_art.filter(l=>l.t==='R'), De_art = L_art.filter(l=>l.t==='D');
   const tr=sum(R_art), td=sum(De_art), saldo=tr-td;
-  const aPagar=sum(De_art.filter(l=>!l.ok));
+  const aPagar=De_art.reduce((s,l)=>s+restDe(l),0);
   const rRecebido=sum(R_art.filter(l=>l.ok));
   const rPendente=sum(R_art.filter(l=>!l.ok));
   $('kpis').innerHTML=`
@@ -426,13 +450,14 @@ function render(){
   // por pessoa
   const nomes=[...new Set([...D.pessoas,...L.map(l=>l.p)])];
   const html=nomes.map(p=>{
-    const lp=L.filter(l=>l.p===p); if(!lp.length&&p!==D.pessoas[0])return '';
-    const dp=lp.filter(l=>l.t==='D'); const g=sum(dp), pg=sum(dp.filter(l=>l.ok)), ap=g-pg;
+    const lp=L.filter(l=>l.p===p); if(!lp.length&&p!==D.pessoas[0]&&!pendAnteriores(p).length)return '';
+    const dp=lp.filter(l=>l.t==='D'); const g=sum(dp), pg=sumPago(dp), ap=Math.max(0,g-pg); const pend=pendAnteriores(p), pendT=pend.reduce((s,x)=>s+x.v,0);
     const cats={}; lp.filter(l=>l.t==='D').forEach(l=>cats[l.c]=(cats[l.c]||0)+(+l.v||0));
     const ord=Object.entries(cats).sort((a,b)=>b[1]-a[1]);
-    const btnShare = g > 0 ? `<button class="btn sm" onclick="compartilharDespesas('${esc(p)}')" title="Compartilhar despesas no WhatsApp" style="padding:4px 8px;font-size:11px;border-radius:8px;line-height:1;display:inline-flex;align-items:center;gap:4px;background:#25d366;color:#fff;border:none;font-weight:600">📤 WhatsApp</button>` : "";
+    const btnShare = (g > 0 || pendT > 0) ? `<button class="btn sm" onclick="compartilharDespesas('${esc(p)}')" title="Compartilhar despesas no WhatsApp" style="padding:4px 8px;font-size:11px;border-radius:8px;line-height:1;display:inline-flex;align-items:center;gap:4px;background:#25d366;color:#fff;border:none;font-weight:600">📤 WhatsApp</button>` : "";
     return `<div class="card pessoa"><div class="ph"><b style="color:${corDe('p',p)}">👤 ${esc(p)}</b><div style="display:flex;align-items:center;gap:8px;"><b class="neg">${BRL(g)}</b>${btnShare}</div></div>
       <div class="mini"><span>Pago <b class="pos">${BRL(pg)}</b></span><span>A pagar <b class="${ap>0?'warnc':''}">${BRL(ap)}</b></span></div>
+      ${pend.length?`<div class="pendant"><div class="pt">⚠️ Pendente de meses anteriores <b class="neg">${BRL(pendT)}</b></div>${pend.map(x=>`<div class="pl"><span>${mesCurto(x.m)}</span><span>${BRL(x.v)}</span></div>`).join('')}</div>`:''}
       ${ord.length?ord.map(([c,v])=>{const w=g>0?v/g*100:0;return `<div class="bar-row"><div class="top"><span><span style="color:${corDe('c',c)}">●</span> ${esc(c)}</span><span class="r">${BRL(v)} · ${Math.round(w)}%</span></div><div class="bar"><i style="width:${w}%;background:${corDe('c',c)}"></i></div></div>`}).join(''):'<div class="mut small">Sem despesas neste mês.</div>'}
     </div>`;
   }).join('');
@@ -640,7 +665,7 @@ function renderHist(){
   const L=filtrados();
   $('h-list').innerHTML=L.length?L.map(l=>{
     let st='';
-    if(l.t==='D'){if(l.ok)st='<span class="chip ok">paga</span>';else{const dd=diasAte(l.venc||l.d);st=dd<0?'<span class="chip late">vencida</span>':dd<=(+D.dias||0)?'<span class="chip soon">vence logo</span>':'<span class="chip venc">a vencer</span>';}}
+    if(l.t==='D'){if(l.ok)st='<span class="chip ok">paga</span>';else{if(pagoDe(l)>0)st='<span class="chip soon">parcial: pago '+BRL(pagoDe(l))+' · falta '+BRL(restDe(l))+'</span>';else{const dd=diasAte(l.venc||l.d);st=dd<0?'<span class="chip late">vencida</span>':dd<=(+D.dias||0)?'<span class="chip soon">vence logo</span>':'<span class="chip venc">a vencer</span>';}}}
     else st=l.ok?'<span class="chip ok">recebido</span>':'<span class="chip">previsto</span>';
     return `<div class="hitem">
       <div class="d">${l.t==='R'?'⬆️ ':''}${esc(l.desc||l.c)}</div>
@@ -649,6 +674,7 @@ function renderHist(){
         ${chipC('p',l.p,'👤 ')}${chipC('c',l.c)}${l.pag?chipC('pag',l.pag):''}${l.fixa?'<span class="chip f">fixa</span>':l.parc?`<span class="chip parc">parcelada ${l.parc}</span>`:'<span class="chip">única</span>'}${l.div?chipC('p',l.div,'½ com '):''}${st}</div>
       <div class="acts">
         <button data-tog="${l.id}">${l.ok?'↩️ Desfazer':(l.t==='D'?'✓ Pagar':'✓ Recebido')}</button>
+        ${l.t==='D'&&!l.ok?`<button data-parcial="${l.id}">💲 Parcial</button>`:''}
         <button data-cal="${l.id}">📅</button>
         <button data-edit="${l.id}">✏️ Editar</button>
         <button class="del" data-del="${l.id}">🗑</button>
@@ -679,7 +705,7 @@ function abrirEdit(id){
   $('e-bd').classList.toggle('hide',!isD);$('e-bv').classList.toggle('hide',!isD);
   $('e-ldata').textContent=isD?'Data da compra':'Data de recebimento';
   $('e-data').value=l.d||'';$('e-venc').value=l.venc||'';
-  $('e-status').checked=!!l.ok;$('e-lstatus').textContent=isD?'Paga':'Recebida';
+  $('e-status').checked=!!l.ok;$('e-lstatus').textContent=isD?'Paga':'Recebida';$('e-bpp').classList.toggle('hide',!isD);$('e-pp').value=isD&&!l.ok&&l.pp?l.pp:'';
   eModo=modoDe(l);eVmodo='P';
   const [k,n]=(l.parc||'1/2').split('/').map(Number);
   $('e-parc').innerHTML=Array.from({length:59},(_,i)=>`<option value="${i+2}"${i+2===n?' selected':''}>${i+2}x</option>`).join('');
@@ -718,6 +744,7 @@ function salvarEdit(todos){
   const dDesc=$('e-desc').value.trim();
   // campos simples
   Object.assign(l,nv);l.desc=dDesc;l.d=$('e-data').value||l.d;if(isD)l.venc=$('e-venc').value||l.venc;l.ok=$('e-status').checked;
+  if(isD){const pp=Math.round((parseFloat($('e-pp').value)||0)*100)/100;if(l.ok||pp<=0)delete l.pp;else if(pp>=(+l.v||0))(l.ok=true,delete l.pp);else l.pp=pp;}
   if(!isD)delete l.pag;
   const m0=mesDe(l);
   if(todos){ // replica categoria/pagamento/pessoa/valor nos próximos da mesma pessoa
@@ -783,7 +810,15 @@ if($('f-busca'))$('f-busca').oninput=renderHist;
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const ds=t.dataset;
   if(ds.cor){abrirCor(ds.cor,ds.cn);return;}
-  if(ds.pay||ds.tog){const l=D.lanc.find(x=>x.id===(ds.pay||ds.tog));if(l){l.ok=ds.pay?true:!l.ok;save();render();toast(l.ok?'Marcado ✔':'Desmarcado');}}
+  if(ds.pay||ds.tog){const l=D.lanc.find(x=>x.id===(ds.pay||ds.tog));if(l){l.ok=ds.pay?true:!l.ok;if(!l.ok)delete l.pp;save();render();toast(l.ok?'Marcado ✔':'Desmarcado');}}
+  else if(ds.parcial){const l=D.lanc.find(x=>x.id===ds.parcial);if(!l)return;
+    const ja=pagoDe(l), falta=restDe(l);
+    const r=prompt(`${l.desc||l.c} — ${BRL(l.v)}\nJá pago: ${BRL(ja)} · Falta: ${BRL(falta)}\n\nQuanto foi pago agora? (use vírgula ou ponto)`,'');
+    if(r===null)return;const rs=String(r).trim();const v=Math.round((parseFloat(rs.includes(',')?rs.replace(/\./g,'').replace(',','.'):rs)||0)*100)/100;
+    if(!(v>0))return alert('Valor inválido.');
+    const novo=Math.round((ja+v)*100)/100;
+    if(novo>=(+l.v||0)-0.004){l.ok=true;delete l.pp;toast('Quitada ✔');}else{l.pp=novo;toast('Parcial registrado: falta '+BRL(restDe(l)));}
+    save();render();}
   else if(ds.cal){const l=D.lanc.find(x=>x.id===ds.cal);if(l)ics([l]);}
   else if(ds.edit)abrirEdit(ds.edit);
   else if(ds.del){const l=D.lanc.find(x=>x.id===ds.del);if(!l)return;const grp=D.lanc.filter(x=>x.g===l.g);
