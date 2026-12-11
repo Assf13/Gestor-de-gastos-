@@ -87,6 +87,40 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 .chip.cc{font-weight:600}
 .empty{text-align:center;color:var(--mut);padding:22px 10px;font-size:14px}
 .hide{display:none!important}
+
+#rel{display:none;position:fixed;inset:0;z-index:100;background:#e5e7eb;overflow:auto;-webkit-overflow-scrolling:touch;color:#111}
+body.rel-on #rel{display:block}
+.rel-bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;background:#111827}
+.rel-bar button{flex:1;border:0;border-radius:10px;padding:12px;font:inherit;font-weight:700;font-size:15px;cursor:pointer}
+.rel-bar .p{background:#4f8cff;color:#fff}.rel-bar .x{background:#374151;color:#fff}
+.rel-page{background:#fff;max-width:960px;margin:12px auto;padding:22px 20px;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#111}
+.rel-page h1{font-size:20px;margin-bottom:2px}.rel-page h2{font-size:15px;margin:18px 0 8px;padding-bottom:4px;border-bottom:2px solid #1e3a8a;color:#1e3a8a}
+.rel-sub{color:#555;font-size:12px}
+.rel-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:12px}
+.rel-kpi{border:1px solid #d1d5db;border-radius:8px;padding:8px 10px}.rel-kpi .k{font-size:11px;color:#555}.rel-kpi .v{font-size:16px;font-weight:800}.rel-kpi .s{font-size:10px;color:#666}
+.rel-tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.rel-page table{width:100%;border-collapse:collapse;font-size:11px}
+.rel-page th{background:#f3f4f6;font-weight:700;text-align:right;padding:5px 6px;border-bottom:1px solid #d1d5db;white-space:nowrap}
+.rel-page td{text-align:right;padding:4px 6px;border-bottom:1px solid #eee;white-space:nowrap}
+.rel-page th:first-child,.rel-page td:first-child{text-align:left}
+.rel-page tr.tot td{font-weight:800;border-top:2px solid #9ca3af;background:#f9fafb}
+.rel-up{color:#dc2626;font-weight:700}.rel-down{color:#16a34a;font-weight:700}.rel-est{color:#6b7280;font-weight:700}
+.rel-pos{color:#16a34a}.rel-neg{color:#dc2626}
+.rel-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.rel-box{border:1px solid #d1d5db;border-radius:8px;padding:8px 10px}.rel-box h3{font-size:12px;margin-bottom:6px}
+.rel-li{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;border-bottom:1px dashed #e5e7eb}.rel-li:last-child{border-bottom:0}
+.rel-note{margin-top:14px;border:1px dashed #d97706;background:#fffbeb;border-radius:8px;padding:8px 10px;font-size:11px;color:#92400e}
+.rel-leg{display:flex;gap:14px;font-size:11px;color:#444;margin-top:4px}.rel-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+@media print{
+  body.rel-on{background:#fff!important;padding:0!important}
+  body.rel-on>*:not(#rel){display:none!important}
+  body.rel-on #rel{position:static!important;overflow:visible!important;background:#fff!important}
+  .rel-bar{display:none!important}
+  .rel-page{margin:0;padding:0;max-width:none}
+  .rel-tw{overflow:visible}
+  .rel-sec{break-inside:avoid;page-break-inside:avoid}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
 </style>
 </head>
 <body>
@@ -103,6 +137,11 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
   <div id="pessoas-resumo"></div>
   <div class="card"><h3>💳 Faturas dos cartões no mês</h3><div id="faturas"></div></div>
   <details class="card gaveta" id="gav-orc"><summary><h3 style="display:inline">Orçamento por categoria (geral)</h3></summary><div id="bars"></div></details>
+  <div class="card" id="rel-card"><h3>📄 Relatório do período (PDF)</h3>
+    <p class="mut small">Média mensal e evolução dos gastos por categoria nos meses escolhidos.</p>
+    <div class="row2"><div><label>De</label><input type="month" id="rel-ini"></div><div><label>Até</label><input type="month" id="rel-fim"></div></div>
+    <label>Pessoa</label><select id="rel-pes"></select>
+    <button class="btn" id="rel-gerar">Gerar relatório</button></div>
 </section>
 
 <!-- LANÇAR -->
@@ -250,6 +289,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
   <button class="btn sec" id="cor-cancel">Cancelar</button>
 </div></div>
 <div id="toast"></div>
+<div id="rel"><div class="rel-bar"><button class="p" id="rel-print">🖨️ Salvar em PDF</button><button class="x" id="rel-close">✕ Fechar</button></div><div class="rel-page" id="rel-page"></div></div>
 
 <script>
 const KEY='gestor_gastos_v2', OLD='gestor_gastos_v1';
@@ -512,6 +552,7 @@ function fillSelects(){
   const outros=D.pessoas.filter(p=>p!==$('l-pessoa').value);
   $('l-pessoa2').innerHTML=outros.length?opt(outros,lp2):'<option value="">Cadastre outra pessoa em Ajustes</option>';
   const f=(id,arr,lab)=>{const v=$(id).value;$(id).innerHTML=`<option value="">${lab}</option>`+opt(arr,v);};
+  {const rv=$('rel-pes').value||(D.pessoas.find(p=>p.toLowerCase()==='arthur')||D.pessoas[0]||'');$('rel-pes').innerHTML=`<option value="${REL_ALL}"${rv===REL_ALL?' selected':''}>Todas as pessoas</option>`+opt(D.pessoas,rv);}
   f('f-pessoa',D.pessoas,'Todas'); f('f-pag',D.pags.map(p=>p.n),'Todas');
   f('f-cat',[...D.catsD.map(c=>c.n),...D.catsR],'Todas');
   if(!$('l-parc').options.length){$('l-parc').innerHTML=Array.from({length:59},(_,i)=>`<option value="${i+2}">${i+2}x</option>`).join('');fillPini();}
@@ -884,6 +925,135 @@ $('b-imp').onclick=()=>$('b-file').click();
 $('b-file').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!Array.isArray(o.lanc))throw 0;D=Object.assign(JSON.parse(JSON.stringify(DEF)),o);save();render();toast('Backup importado ✔');}catch(x){alert('Arquivo inválido.');}};r.readAsText(f);e.target.value='';};
 $('b-del').onclick=()=>{if(confirm('Apagar TODOS os dados?')&&confirm('Tem certeza? Não dá para desfazer.')){D=JSON.parse(JSON.stringify(DEF));save();render();}};
 
+
+/* ---------- RELATÓRIO DO PERÍODO (PDF) ---------- */
+const REL_ALL='__todas__';
+function mesesEntre(a,b){const r=[];let m=a,i=0;while(m<=b&&i<61){r.push(m);m=addMes(m+'-01',1).slice(0,7);i++;}return r;}
+const fmtN=v=>Math.abs(v)<0.005?'—':(+v).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const mesRel=m=>{const [a,b]=m.split('-');return (MESN[+b-1]||b)+'/'+a.slice(2);};
+const media=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
+function tendencia(vals){
+  const n=vals.length;if(n<2)return {st:'na'};
+  const h=Math.floor(n/2),a=media(vals.slice(0,h)),b=media(vals.slice(n-h)),diff=b-a;
+  if(a<0.005&&b<0.005)return {st:'est',a,b,diff:0,pct:0};
+  if(a<0.005)return {st:'up',a,b,diff,pct:null};
+  const pct=diff/a*100;
+  if(Math.abs(pct)<5)return {st:'est',a,b,diff,pct};
+  return {st:diff>0?'up':'down',a,b,diff,pct};
+}
+function tendHtml(t){
+  if(t.st==='na')return '<span class="rel-est">—</span>';
+  if(t.st==='est')return '<span class="rel-est">→ Estável</span>';
+  const p=t.pct===null?'novo':(t.pct>0?'+':'')+Math.round(t.pct)+'%';
+  return t.st==='up'?`<span class="rel-up">↑ Piorou ${p}</span>`:`<span class="rel-down">↓ Melhorou ${p}</span>`;
+}
+function relGrafico(meses,M,comRec){
+  const W=720,H=230,pl=58,pr=10,pt=12,pb=26,iw=W-pl-pr,ih=H-pt-pb,n=meses.length;
+  const saldo=meses.map(m=>M[m].rec-M[m].desp);
+  let mx=Math.max(1,...meses.map(m=>Math.max(M[m].desp,comRec?M[m].rec:0)),...(comRec?saldo:[]));
+  let mn=Math.min(0,...(comRec?saldo:[0]));
+  const raw=(mx-mn)/4,mag=Math.pow(10,Math.floor(Math.log10(raw))),stp=[1,2,2.5,5,10].map(k=>k*mag).find(k=>k>=raw);
+  mx=Math.ceil(mx/stp)*stp;mn=Math.floor(mn/stp)*stp;const nt=Math.round((mx-mn)/stp);
+  const y=v=>pt+ih-(v-mn)/(mx-mn)*ih, gw=iw/n, bw=Math.min(28,gw*(comRec?0.36:0.6));
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;display:block" xmlns="http://www.w3.org/2000/svg" font-family="sans-serif" font-size="10">`;
+  for(let i=0;i<=nt;i++){const v=mn+stp*i,yy=y(v);s+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="#e5e7eb"/><text x="${pl-4}" y="${yy+3}" text-anchor="end" fill="#666">${Math.round(v).toLocaleString('pt-BR')}</text>`;}
+  if(mn<0)s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(0)}" y2="${y(0)}" stroke="#9ca3af"/>`;
+  meses.forEach((m,i)=>{const cx=pl+gw*i+gw/2;
+    if(comRec){s+=`<rect x="${cx-bw-1}" y="${y(M[m].rec)}" width="${bw}" height="${Math.max(0,y(0)-y(M[m].rec))}" fill="#16a34a" rx="2"/>`;
+      s+=`<rect x="${cx+1}" y="${y(M[m].desp)}" width="${bw}" height="${Math.max(0,y(0)-y(M[m].desp))}" fill="#dc2626" rx="2"/>`;}
+    else s+=`<rect x="${cx-bw/2}" y="${y(M[m].desp)}" width="${bw}" height="${Math.max(0,y(0)-y(M[m].desp))}" fill="#dc2626" rx="2"/>`;
+    s+=`<text x="${cx}" y="${H-8}" text-anchor="middle" fill="#333">${mesRel(m)}</text>`;});
+  if(comRec){const pts=meses.map((m,i)=>`${pl+gw*i+gw/2},${y(saldo[i])}`).join(' ');
+    s+=`<polyline points="${pts}" fill="none" stroke="#1e3a8a" stroke-width="2"/>`+meses.map((m,i)=>`<circle cx="${pl+gw*i+gw/2}" cy="${y(saldo[i])}" r="3" fill="#1e3a8a"/>`).join('');}
+  s+='</svg>';
+  s+=`<div class="rel-leg">${comRec?'<span><i style="background:#16a34a"></i>Receitas</span>':''}<span><i style="background:#dc2626"></i>Despesas</span>${comRec?'<span><i style="background:#1e3a8a;height:3px;vertical-align:3px"></i>Saldo</span>':''}</div>`;
+  return s;
+}
+function gerarRelatorio(){
+  let ini=$('rel-ini').value,fim=$('rel-fim').value;const pes=$('rel-pes').value;
+  if(!ini||!fim)return alert('Escolha o mês inicial e o mês final.');
+  if(ini>fim)[ini,fim]=[fim,ini];
+  const meses=mesesEntre(ini,fim),n=meses.length;
+  if(n>24)return alert('Escolha um período de no máximo 24 meses.');
+  const titular=D.pessoas.find(p=>p.toLowerCase()==='arthur')||D.pessoas[0]||'Arthur';
+  const comRec=pes===REL_ALL||pes===titular;
+  const nomeP=pes===REL_ALL?'Todas as pessoas':pes;
+  const L=D.lanc.filter(l=>{const m=mesDe(l);return m&&m>=ini&&m<=fim&&(pes===REL_ALL||l.p===pes);});
+  const M={};meses.forEach(m=>M[m]={rec:0,desp:0,pago:0,cat:{}});
+  const comp={F:0,U:0,P:0},catSet=new Set();
+  L.forEach(l=>{const o=M[mesDe(l)],v=+l.v||0;if(!o)return;
+    if(l.t==='R'){if(l.ok)o.rec+=v;}
+    else{o.desp+=v;o.pago+=pagoDe(l);o.cat[l.c]=(o.cat[l.c]||0)+v;catSet.add(l.c);comp[modoDe(l)]+=v;}});
+  const tRec=meses.reduce((s,m)=>s+M[m].rec,0),tDesp=meses.reduce((s,m)=>s+M[m].desp,0),tPago=meses.reduce((s,m)=>s+M[m].pago,0);
+  const tSaldo=tRec-tDesp,tAp=Math.max(0,tDesp-tPago);
+  if(tDesp<0.005&&tRec<0.005)return alert('Não há lançamentos para '+nomeP+' neste período.');
+  const cats=[...catSet].map(c=>{const vals=meses.map(m=>M[m].cat[c]||0),tot=vals.reduce((s,x)=>s+x,0);return {c,vals,tot,avg:tot/n,pct:tDesp>0?tot/tDesp*100:0,t:tendencia(vals)};}).sort((a,b)=>b.tot-a.tot);
+  const maiores=cats.slice(0,3);
+  const pioraram=cats.filter(x=>x.t.st==='up').sort((a,b)=>b.t.diff-a.t.diff).slice(0,3);
+  const melhoraram=cats.filter(x=>x.t.st==='down').sort((a,b)=>a.t.diff-b.t.diff).slice(0,3);
+  const despP=L.filter(l=>l.t==='D'&&restDe(l)>0.004),recP=comRec?L.filter(l=>l.t==='R'&&!l.ok):[];
+  const dot=c=>`<span style="color:${corDe('c',c)}">●</span> `;
+  const per=n===1?mesCurto(ini):`${mesCurto(ini)} a ${mesCurto(fim)} (${n} meses)`;
+  let h=`<h1>📊 Relatório de gastos</h1><div class="rel-sub"><b>${esc(nomeP)}</b> · ${per} · gerado em ${fmtD(hoje())}</div>`;
+  // 1. visão geral
+  h+=`<div class="rel-sec"><h2>Visão geral do período</h2><div class="rel-kpis">`;
+  if(comRec)h+=`<div class="rel-kpi"><div class="k">Receitas</div><div class="v rel-pos">${BRL(tRec)}</div><div class="s">média ${BRL(tRec/n)}/mês</div></div>`;
+  h+=`<div class="rel-kpi"><div class="k">Despesas</div><div class="v rel-neg">${BRL(tDesp)}</div><div class="s">média ${BRL(tDesp/n)}/mês</div></div>`;
+  if(comRec)h+=`<div class="rel-kpi"><div class="k">Saldo do período</div><div class="v ${tSaldo>=0?'rel-pos':'rel-neg'}">${BRL(tSaldo)}</div><div class="s">média ${BRL(tSaldo/n)}/mês</div></div>`;
+  else h+=`<div class="rel-kpi"><div class="k">Pago</div><div class="v rel-pos">${BRL(tPago)}</div></div><div class="rel-kpi"><div class="k">A pagar</div><div class="v ${tAp>0.004?'rel-neg':''}">${BRL(tAp)}</div></div>`;
+  h+=`</div></div>`;
+  // 2. média por categoria
+  h+=`<div class="rel-sec"><h2>Média mensal por categoria</h2>`;
+  if(cats.length){h+=`<div class="rel-tw"><table><tr><th>Categoria</th><th>Média/mês</th><th>Total no período</th><th>% das despesas</th></tr>`+
+    cats.map(x=>`<tr><td>${dot(x.c)}${esc(x.c)}</td><td><b>${BRL(x.avg)}</b></td><td>${BRL(x.tot)}</td><td>${x.pct.toFixed(1).replace('.',',')}%</td></tr>`).join('')+
+    `<tr class="tot"><td>Total</td><td>${BRL(tDesp/n)}</td><td>${BRL(tDesp)}</td><td>100%</td></tr></table></div>`;}
+  else h+='<p class="rel-sub">Sem despesas no período.</p>';
+  h+=`</div>`;
+  // 3. evolução por categoria
+  if(cats.length){
+    h+=`<div class="rel-sec"><h2>Evolução de cada categoria mês a mês</h2><div class="rel-tw"><table><tr><th>Categoria</th>${meses.map(m=>`<th>${mesRel(m)}</th>`).join('')}<th>Média</th><th>Tendência</th></tr>`+
+      cats.map(x=>`<tr><td>${dot(x.c)}${esc(x.c)}</td>${x.vals.map(v=>`<td>${fmtN(v)}</td>`).join('')}<td><b>${fmtN(x.avg)}</b></td><td>${tendHtml(x.t)}</td></tr>`).join('')+
+      `<tr class="tot"><td>Total</td>${meses.map(m=>`<td>${fmtN(M[m].desp)}</td>`).join('')}<td>${fmtN(tDesp/n)}</td><td>${tendHtml(tendencia(meses.map(m=>M[m].desp)))}</td></tr></table></div>`;
+    h+=`<p class="rel-sub" style="margin-top:6px;font-size:10px">Tendência: compara a média da primeira metade do período com a da segunda metade. Variação abaixo de 5% = estável.</p></div>`;
+  }
+  // 4. onde apertar o cinto
+  if(cats.length){
+    const li=(x,extra)=>`<div class="rel-li"><span>${dot(x.c)}${esc(x.c)}</span><span>${extra}</span></div>`;
+    const var_=x=>`${x.t.diff>0?'+':'−'}${BRL(Math.abs(x.t.diff))}/mês${x.t.pct===null?' (novo)':` (${x.t.pct>0?'+':''}${Math.round(x.t.pct)}%)`}`;
+    h+=`<div class="rel-sec"><h2>Onde apertar o cinto</h2><div class="rel-cols">`+
+      `<div class="rel-box"><h3>💸 Maiores gastos</h3>${maiores.map(x=>li(x,`${BRL(x.avg)}/mês · ${Math.round(x.pct)}%`)).join('')}</div>`+
+      `<div class="rel-box"><h3 class="rel-up">↑ Pioraram</h3>${pioraram.length?pioraram.map(x=>li(x,`<span class="rel-up">${var_(x)}</span>`)).join(''):'<div class="rel-sub">Nenhuma categoria subiu.</div>'}</div>`+
+      `<div class="rel-box"><h3 class="rel-down">↓ Melhoraram</h3>${melhoraram.length?melhoraram.map(x=>li(x,`<span class="rel-down">${var_(x)}</span>`)).join(''):'<div class="rel-sub">Nenhuma categoria caiu.</div>'}</div>`+
+      `</div>${n<2?'<p class="rel-sub" style="margin-top:6px">Escolha 2 meses ou mais para ver o que piorou ou melhorou.</p>':''}</div>`;
+  }
+  // 5. mês a mês + gráfico
+  h+=`<div class="rel-sec"><h2>Resultado mês a mês</h2>${relGrafico(meses,M,comRec)}<div class="rel-tw" style="margin-top:8px"><table>`;
+  const varD=i=>{if(i===0)return '—';const a=M[meses[i-1]].desp,b=M[meses[i]].desp;if(a<0.005)return b>0.004?'<span class="rel-up">novo</span>':'—';const p=(b-a)/a*100;return `<span class="${p>0.5?'rel-up':p<-0.5?'rel-down':'rel-est'}">${p>0?'↑ +':p<0?'↓ ':''}${Math.round(p)}%</span>`;};
+  if(comRec){h+=`<tr><th>Mês</th><th>Receitas</th><th>Despesas</th><th>Saldo</th><th>Despesas x mês anterior</th></tr>`+
+    meses.map((m,i)=>{const s=M[m].rec-M[m].desp;return `<tr><td>${mesCurto(m)}</td><td class="rel-pos">${BRL(M[m].rec)}</td><td class="rel-neg">${BRL(M[m].desp)}</td><td class="${s>=0?'rel-pos':'rel-neg'}"><b>${BRL(s)}</b></td><td>${varD(i)}</td></tr>`;}).join('')+
+    `<tr class="tot"><td>Total</td><td>${BRL(tRec)}</td><td>${BRL(tDesp)}</td><td>${BRL(tSaldo)}</td><td></td></tr>`;}
+  else{h+=`<tr><th>Mês</th><th>Despesas</th><th>Pago</th><th>A pagar</th><th>Despesas x mês anterior</th></tr>`+
+    meses.map((m,i)=>`<tr><td>${mesCurto(m)}</td><td class="rel-neg">${BRL(M[m].desp)}</td><td>${BRL(M[m].pago)}</td><td>${BRL(Math.max(0,M[m].desp-M[m].pago))}</td><td>${varD(i)}</td></tr>`).join('')+
+    `<tr class="tot"><td>Total</td><td>${BRL(tDesp)}</td><td>${BRL(tPago)}</td><td>${BRL(tAp)}</td><td></td></tr>`;}
+  h+=`</table></div></div>`;
+  // composição
+  if(tDesp>0.004){const pc=v=>Math.round(v/tDesp*100)+'%';
+    h+=`<div class="rel-sec"><h2>Composição das despesas</h2><div class="rel-tw"><table><tr><th>Tipo</th><th>Total</th><th>Média/mês</th><th>%</th></tr>`+
+    [['Fixas',comp.F],['Únicas',comp.U],['Parceladas',comp.P]].map(([k,v])=>`<tr><td>${k}</td><td>${BRL(v)}</td><td>${BRL(v/n)}</td><td>${pc(v)}</td></tr>`).join('')+`</table></div></div>`;}
+  // aviso de pendências
+  if(despP.length||recP.length){const sd=despP.reduce((s,l)=>s+restDe(l),0),sr=recP.reduce((s,l)=>s+(+l.v||0),0);
+    h+=`<div class="rel-note">⚠️ Há lançamentos em aberto no período:`+(despP.length?` ${despP.length} despesa(s) não quitada(s), faltando ${BRL(sd)}.`:'')+(recP.length?` ${recP.length} receita(s) prevista(s), não confirmada(s) (${BRL(sr)}), que não entraram nas receitas.`:'')+` As despesas entram pelo valor total lançado.</div>`;}
+  $('rel-page').innerHTML=h;
+  let ps=$('rel-pagestyle');if(!ps){ps=document.createElement('style');ps.id='rel-pagestyle';document.head.appendChild(ps);}
+  ps.textContent=`@page{size:A4 ${n>6?'landscape':'portrait'};margin:12mm}`;
+  relNome=`Relatorio_${nomeP.replace(/[^A-Za-z0-9À-ÿ]+/g,'_')}_${ini}_a_${fim}`;
+  document.body.classList.add('rel-on');$('rel').scrollTop=0;
+}
+let relNome='Relatorio',relTitulo=document.title;
+$('rel-gerar').onclick=gerarRelatorio;
+$('rel-close').onclick=()=>document.body.classList.remove('rel-on');
+$('rel-print').onclick=()=>{relTitulo=document.title;document.title=relNome;window.print();setTimeout(()=>{document.title=relTitulo;},1500);};
+(()=>{const ant=addMes(hoje().slice(0,7)+'-01',-1).slice(0,7);$('rel-fim').value=ant;$('rel-ini').value=addMes(ant+'-01',-5).slice(0,7);})();
 $('l-data').value=hoje();$('l-receb').value=hoje();
 fillSelects();autoPreencherVencimento();render();updForm();notificar();
 </script>
