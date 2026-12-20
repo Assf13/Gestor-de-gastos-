@@ -72,6 +72,10 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
 .alert.soon{background:rgba(255,194,75,.10);border-color:var(--warn)}
 .alert .ai{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)}
 .alert .ai:first-of-type{border-top:0}
+.alert.rec{background:rgba(62,207,142,.10);border-color:var(--pos)}
+.alert summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px}.alert summary::-webkit-details-marker{display:none}
+.alert summary::after{content:"▾";transition:.2s;font-size:14px}.alert[open] summary::after{transform:rotate(180deg)}
+.alert[open] summary{margin-bottom:4px}
 .listrow{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
 .listrow:last-child{border-bottom:0}
 .mut{color:var(--mut)}.small{font-size:12px}
@@ -527,12 +531,20 @@ function render(){
 function pendentes(){
   return D.lanc.filter(l=>l.t==='D'&&!l.ok&&l.venc).map(l=>({l,dd:diasAte(l.venc)})).filter(x=>x.dd<=(+D.dias||0)).sort((a,b)=>a.dd-b.dd);
 }
-function renderAlertas(){
-  const p=pendentes(), late=p.filter(x=>x.dd<0), soon=p.filter(x=>x.dd>=0);
-  const row=x=>`<div class="ai"><span>${esc(x.l.desc||x.l.c)} · ${esc(x.l.p)}<br><span class="small mut">${x.dd<0?`venceu há ${-x.dd} dia(s)`:x.dd===0?'vence HOJE':`vence em ${x.dd} dia(s)`} · ${fmtD(x.l.venc)} · ${pagoDe(x.l)>0?`falta ${BRL(restDe(x.l))} de ${BRL(x.l.v)}`:BRL(x.l.v)}</span></span><button class="btn sm sec" data-pay="${x.l.id}">✓ Pagar</button></div>`;
-  $('alertas').innerHTML=(late.length?`<div class="alert late"><b>🔴 ${late.length} conta(s) vencida(s) · ${BRL(late.reduce((s,x)=>s+restDe(x.l),0))}</b>${late.map(row).join('')}</div>`:'')
-    +(soon.length?`<div class="alert soon"><b>🟡 Vencendo em breve · ${BRL(soon.reduce((s,x)=>s+restDe(x.l),0))}</b>${soon.map(row).join('')}</div>`:'');
+function recPendentes(){
+  const titular=D.pessoas.find(p=>p.toLowerCase()==='arthur')||D.pessoas[0]||'Arthur';
+  return D.lanc.filter(l=>l.t==='R'&&!l.ok&&l.p===titular&&l.d).map(l=>({l,dd:diasAte(l.d)})).filter(x=>x.dd<=0).sort((a,b)=>a.dd-b.dd);
 }
+const gavAlerta=(k,cls,tit,body)=>`<details class="alert ${cls}" data-gav="${k}"${localStorage.getItem('gav_al_'+k)==='1'?' open':''}><summary><b>${tit}</b></summary>${body}</details>`;
+function renderAlertas(){
+  const p=pendentes(), late=p.filter(x=>x.dd<0), soon=p.filter(x=>x.dd>=0), rp=recPendentes();
+  const row=x=>`<div class="ai"><span>${esc(x.l.desc||x.l.c)} · ${esc(x.l.p)}<br><span class="small mut">${x.dd<0?`venceu há ${-x.dd} dia(s)`:x.dd===0?'vence HOJE':`vence em ${x.dd} dia(s)`} · ${fmtD(x.l.venc)} · ${pagoDe(x.l)>0?`falta ${BRL(restDe(x.l))} de ${BRL(x.l.v)}`:BRL(x.l.v)}</span></span><button class="btn sm sec" data-pay="${x.l.id}">✓ Pagar</button></div>`;
+  const rrow=x=>`<div class="ai"><span>${esc(x.l.desc||x.l.c)}<br><span class="small mut">${x.dd<0?`<span class="neg">atrasada há ${-x.dd} dia(s)</span>`:'previsto para HOJE'} · ${fmtD(x.l.d)} · ${BRL(x.l.v)}</span></span><button class="btn sm sec" data-rec="${x.l.id}">✓ Recebido</button></div>`;
+  $('alertas').innerHTML=(late.length?gavAlerta('late','late',`🔴 ${late.length} conta(s) vencida(s) · ${BRL(late.reduce((s,x)=>s+restDe(x.l),0))}`,late.map(row).join('')):'')
+    +(soon.length?gavAlerta('soon','soon',`🟡 ${soon.length} vencendo em breve · ${BRL(soon.reduce((s,x)=>s+restDe(x.l),0))}`,soon.map(row).join('')):'')
+    +(rp.length?gavAlerta('rec','rec',`🟢 ${rp.length} receita(s) a receber · ${BRL(rp.reduce((s,x)=>s+(+x.l.v||0),0))}`,rp.map(rrow).join('')):'');
+}
+document.addEventListener('toggle',e=>{const g=e.target&&e.target.dataset&&e.target.dataset.gav;if(g)localStorage.setItem('gav_al_'+g,e.target.open?'1':'0');},true);
 function notificar(){
   if(!('Notification'in window)||Notification.permission!=='granted')return;
   const k='notif_'+hoje(); if(localStorage.getItem(k))return;
@@ -858,7 +870,8 @@ if($('f-busca'))$('f-busca').oninput=renderHist;
 document.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const ds=t.dataset;
   if(ds.cor){abrirCor(ds.cor,ds.cn);return;}
-  if(ds.pay||ds.tog){const l=D.lanc.find(x=>x.id===(ds.pay||ds.tog));if(l){l.ok=ds.pay?true:!l.ok;if(!l.ok)delete l.pp;save();render();toast(l.ok?'Marcado ✔':'Desmarcado');}}
+  if(ds.rec){const l=D.lanc.find(x=>x.id===ds.rec);if(l){l.ok=true;save();render();toast('Recebido ✔');}}
+  else if(ds.pay||ds.tog){const l=D.lanc.find(x=>x.id===(ds.pay||ds.tog));if(l){l.ok=ds.pay?true:!l.ok;if(!l.ok)delete l.pp;save();render();toast(l.ok?'Marcado ✔':'Desmarcado');}}
   else if(ds.parcial){const l=D.lanc.find(x=>x.id===ds.parcial);if(!l)return;
     const ja=pagoDe(l), falta=restDe(l);
     const r=prompt(`${l.desc||l.c} — ${BRL(l.v)}\nJá pago: ${BRL(ja)} · Falta: ${BRL(falta)}\n\nQuanto foi pago agora? (use vírgula ou ponto)`,'');
