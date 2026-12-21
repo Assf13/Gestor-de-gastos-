@@ -214,7 +214,10 @@ body.rel-on #rel{display:block}
         <div><label>Pessoa</label><select id="f-pessoa"></select></div>
         <div><label>Pagamento</label><select id="f-pag"></select></div>
       </div>
-      <label>Categoria</label><select id="f-cat"></select>
+      <div class="row2">
+        <div><label>Situação</label><select id="f-status"><option value="">Todos</option><option value="P">Pagos</option><option value="A">À pagar</option></select></div>
+        <div><label>Categoria</label><select id="f-cat"></select></div>
+      </div>
       <div style="display:flex;gap:8px;margin-top:10px">
         <button class="btn sec" id="h-csv" style="flex:1">Exportar CSV do mês</button>
         <button class="btn sec" id="f-limpar" style="display:none;white-space:nowrap">Limpar filtros</button>
@@ -584,7 +587,7 @@ function calcVencCartao(pagNome, dataCompraIso){
   const [y, m, d] = (dataCompraIso||hoje()).split('-').map(Number);
   const diaFech = +pag.fech, diaVenc = +pag.venc;
   let targetM = m;
-  if(d <= diaFech){
+  if(d < diaFech){ // compra no dia do fechamento já vai para a próxima fatura
     targetM = diaVenc > diaFech ? m : m + 1;
   } else {
     targetM = diaVenc > diaFech ? m + 1 : m + 2;
@@ -684,7 +687,7 @@ function baixar(blob,nome){const a=document.createElement('a');a.href=URL.create
 
 /* ---------- HISTÓRICO ---------- */
 function updFiltrosBadge(){
-  const fIds=['f-tipo','f-fixa','f-pessoa','f-pag','f-cat'];
+  const fIds=['f-tipo','f-fixa','f-pessoa','f-pag','f-cat','f-status'];
   let ativos=fIds.filter(id=>{const el=$(id);return el&&el.value!==''}).length;
   if($('f-busca')&&$('f-busca').value.trim()!=='')ativos++;
   const b=$('f-badge');
@@ -701,7 +704,7 @@ function updFiltrosBadge(){
   if(clr)clr.style.display=ativos>0?'inline-block':'none';
 }
 function filtrados(){
-  const ft=$('f-tipo').value,ff=$('f-fixa').value,fp=$('f-pessoa').value,fg=$('f-pag').value,fc=$('f-cat').value;
+  const ft=$('f-tipo').value,ff=$('f-fixa').value,fp=$('f-pessoa').value,fg=$('f-pag').value,fc=$('f-cat').value,fs=($('f-status')?.value||'');
   const q=($('f-busca')?.value||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   return doMes().filter(l=>{
     if(ft&&l.t!==ft)return false;
@@ -709,6 +712,7 @@ function filtrados(){
     if(fp&&l.p!==fp)return false;
     if(fg&&l.pag!==fg)return false;
     if(fc&&l.c!==fc)return false;
+    if(fs){const pago=l.t==='R'?!!l.ok:(l.ok||restDe(l)<=0.004);if(fs==='P'&&!pago)return false;if(fs==='A'&&pago)return false;}
     if(q){
       const alvo=((l.desc||'')+' '+(l.c||'')+' '+(l.pag||'')).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
       if(!alvo.includes(q))return false;
@@ -863,8 +867,8 @@ function abrirCor(k,n){corAlvo={k,n};const at=corDe(k,n);$('cor-tit').textConten
 $('cor-pal').onclick=e=>{const b=e.target.closest('[data-pc]');if(!b)return;$('cor-livre').value=b.dataset.pc;document.querySelectorAll('#cor-pal button').forEach(x=>x.classList.toggle('on',x===b));};
 $('cor-ok').onclick=()=>{if(corAlvo){D.cores[corAlvo.k][corAlvo.n]=$('cor-livre').value;save();}$('mcor').classList.remove('on');render();toast('Cor salva ✔');};
 $('cor-cancel').onclick=()=>$('mcor').classList.remove('on');
-['f-tipo','f-fixa','f-pessoa','f-pag','f-cat'].forEach(id=>$(id).onchange=renderHist);
-if($('f-limpar'))$('f-limpar').onclick=()=>{['f-tipo','f-fixa','f-pessoa','f-pag','f-cat','f-busca'].forEach(id=>{if($(id))$(id).value='';});renderHist();};
+['f-tipo','f-fixa','f-pessoa','f-pag','f-cat','f-status'].forEach(id=>$(id).onchange=renderHist);
+if($('f-limpar'))$('f-limpar').onclick=()=>{['f-tipo','f-fixa','f-pessoa','f-pag','f-cat','f-status','f-busca'].forEach(id=>{if($(id))$(id).value='';});renderHist();};
 if($('f-busca'))$('f-busca').oninput=renderHist;
 
 document.addEventListener('click',e=>{
