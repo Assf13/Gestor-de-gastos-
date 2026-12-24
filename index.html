@@ -288,6 +288,16 @@ body.rel-on #rel{display:block}
   <button class="btn sec" id="e-cancel">Cancelar</button>
 </div></div>
 
+<div class="modal" id="mfat"><div class="sheet">
+  <h3 id="fat-tit" style="margin-bottom:2px">Conferir fatura</h3>
+  <div class="mut small" id="fat-sub"></div>
+  <label style="margin-top:10px">Valor da fatura no banco (R$)</label>
+  <input id="fat-banco" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Digite o total da fatura do banco">
+  <div id="fat-dif" style="margin:8px 0;padding:10px;border-radius:10px;font-weight:600;display:none"></div>
+  <div class="mut small" id="fat-marc" style="margin-bottom:6px"></div>
+  <div id="fat-lista"></div>
+  <button class="btn sec" id="fat-close" style="margin-top:12px">Fechar</button>
+</div></div>
 <div class="modal" id="mcor"><div class="sheet">
   <h3 id="cor-tit">Escolher cor</h3>
   <div class="pal" id="cor-pal"></div>
@@ -521,7 +531,7 @@ function render(){
   // faturas
   const fat=D.pags.filter(p=>p.cred).map(p=>{const it=De.filter(l=>l.pag===p.n);const pp={};it.forEach(l=>pp[l.p]=(pp[l.p]||0)+(+l.v||0));return{n:p.n,pp,v:sum(it),ab:sum(it.filter(l=>!l.ok)),venc:it.map(l=>l.venc).sort()[0]}});
   const vista=sum(De.filter(l=>!isCred(l.pag)));
-  $('faturas').innerHTML=fat.map(f=>`<div class="listrow"><span><span style="color:${corDe('pag',f.n)}">●</span> ${esc(f.n)}${f.venc?`<br><span class="mut small">vence ${fmtD(f.venc)}${f.ab>0?' · a pagar '+BRL(f.ab):' · paga'}</span>`:''}</span><b>${BRL(f.v)}</b></div>${Object.entries(f.pp).sort((a,b)=>b[1]-a[1]).map(([p,v])=>`<div class="fatp"><span><span style="color:${corDe('p',p)}">👤</span> ${esc(p)}</span><span>${BRL(v)}</span></div>`).join('')}`).join('')
+  $('faturas').innerHTML=fat.map(f=>`<div class="listrow" data-fat="${esc(f.n)}" style="cursor:pointer" title="Conferir fatura"><span><span style="color:${corDe('pag',f.n)}">●</span> ${esc(f.n)}${f.venc?`<br><span class="mut small">vence ${fmtD(f.venc)}${f.ab>0?' · a pagar '+BRL(f.ab):' · paga'}</span>`:''}<br><span class="small" style="color:var(--acc)">🔎 Toque para conferir</span></span><b>${BRL(f.v)}</b></div>${Object.entries(f.pp).sort((a,b)=>b[1]-a[1]).map(([p,v])=>`<div class="fatp"><span><span style="color:${corDe('p',p)}">👤</span> ${esc(p)}</span><span>${BRL(v)}</span></div>`).join('')}`).join('')
     +`<div class="listrow"><span class="mut">À vista (Pix, débito, dinheiro)</span><b>${BRL(vista)}</b></div>`;
 
   const porCat={};De.forEach(l=>porCat[l.c]=(porCat[l.c]||0)+(+l.v||0));
@@ -867,6 +877,48 @@ function abrirCor(k,n){corAlvo={k,n};const at=corDe(k,n);$('cor-tit').textConten
 $('cor-pal').onclick=e=>{const b=e.target.closest('[data-pc]');if(!b)return;$('cor-livre').value=b.dataset.pc;document.querySelectorAll('#cor-pal button').forEach(x=>x.classList.toggle('on',x===b));};
 $('cor-ok').onclick=()=>{if(corAlvo){D.cores[corAlvo.k][corAlvo.n]=$('cor-livre').value;save();}$('mcor').classList.remove('on');render();toast('Cor salva ✔');};
 $('cor-cancel').onclick=()=>$('mcor').classList.remove('on');
+
+/* ---------- CONFERIR FATURA ---------- */
+let fatItens=[],fatMarc=new Set();
+function abrirFatura(nome){
+  const De=doMes().filter(l=>l.t==='D'&&l.pag===nome);
+  const g={};
+  De.forEach(l=>{const k=(l.g||l.id)+'|'+(l.parc||'')+'|'+(l.d||'');
+    if(!g[k])g[k]={k,d:l.d||l.venc||'',desc:(l.desc||l.c||'').trim(),parc:l.parc||'',fixa:l.fixa,ps:[],v:0};
+    g[k].v=Math.round((g[k].v+(+l.v||0))*100)/100; if(!g[k].ps.includes(l.p))g[k].ps.push(l.p);});
+  fatItens=Object.values(g).sort((a,b)=>a.d.localeCompare(b.d)||a.desc.localeCompare(b.desc));
+  fatMarc=new Set();
+  const venc=De.map(l=>l.venc).filter(Boolean).sort()[0];
+  $('fat-tit').textContent='💳 Fatura '+nome;
+  $('fat-sub').textContent=`${mesCurto(mesSel)}${venc?' · vence '+fmtD(venc):''} · ${fatItens.length} lançamento(s) · total no app ${BRL(fatItens.reduce((s,x)=>s+x.v,0))}`;
+  $('fat-banco').value='';
+  renderFatura();$('mfat').classList.add('on');
+}
+function renderFatura(){
+  const tot=Math.round(fatItens.reduce((s,x)=>s+x.v,0)*100)/100;
+  const marcV=fatItens.filter(x=>fatMarc.has(x.k)).reduce((s,x)=>s+x.v,0);
+  const sem=fatItens.filter(x=>!fatMarc.has(x.k));
+  $('fat-lista').innerHTML=fatItens.length?fatItens.map(x=>{const on=fatMarc.has(x.k);
+    return `<label class="listrow" data-fk="${esc(x.k)}" style="display:flex;gap:10px;align-items:center;cursor:pointer;${on?'opacity:.5':''}">
+      <input type="checkbox" ${on?'checked':''} style="width:20px;height:20px;flex:none;margin:0">
+      <span style="flex:1;min-width:0"><span style="${on?'text-decoration:line-through':''}">${esc(x.desc.replace(/ \(\d+\/\d+\)$/,''))}</span>${x.parc?` <span class="chip parc">${esc(x.parc)}</span>`:x.fixa?' <span class="chip f">fixa</span>':''}<br><span class="mut small">${fmtD(x.d)} · 👤 ${esc(x.ps.join(' + '))}</span></span>
+      <b style="white-space:nowrap">${BRL(x.v)}</b></label>`;}).join('')
+    +`<div class="listrow" style="border-top:2px solid var(--line);margin-top:6px"><b>Total no app</b><b>${BRL(tot)}</b></div>`
+    :'<div class="empty">Nenhum lançamento neste cartão no mês.</div>';
+  $('fat-marc').textContent=fatItens.length?`✓ Conferidos: ${fatItens.length-sem.length} de ${fatItens.length} (${BRL(marcV)}) · Sem marcar: ${sem.length} (${BRL(sem.reduce((s,x)=>s+x.v,0))})`:'';
+  const vb=parseFloat(String($('fat-banco').value).replace(',','.'));const box=$('fat-dif');
+  if(isNaN(vb)){box.style.display='none';return;}
+  const dif=Math.round((vb-tot)*100)/100;box.style.display='block';
+  if(Math.abs(dif)<0.005){box.style.background='rgba(62,207,142,.15)';box.style.color='var(--pos)';box.textContent='✅ Bate! App e banco têm o mesmo total.';}
+  else if(dif>0){box.style.background='rgba(239,68,68,.12)';box.style.color='#ef4444';box.textContent=`⚠️ Faltam ${BRL(dif)} no app (o banco cobra mais).`;}
+  else{box.style.background='rgba(245,158,11,.14)';box.style.color='#f59e0b';box.textContent=`⚠️ O app tem ${BRL(-dif)} a mais que o banco.`;}
+}
+$('faturas').addEventListener('click',e=>{const r=e.target.closest('[data-fat]');if(r)abrirFatura(r.dataset.fat);});
+$('fat-lista').addEventListener('click',e=>{const r=e.target.closest('[data-fk]');if(!r)return;e.preventDefault();const k=r.dataset.fk;fatMarc.has(k)?fatMarc.delete(k):fatMarc.add(k);renderFatura();});
+$('fat-banco').addEventListener('input',renderFatura);
+$('fat-close').onclick=()=>$('mfat').classList.remove('on');
+$('mfat').onclick=e=>{if(e.target.id==='mfat')$('mfat').classList.remove('on');};
+
 ['f-tipo','f-fixa','f-pessoa','f-pag','f-cat','f-status'].forEach(id=>$(id).onchange=renderHist);
 if($('f-limpar'))$('f-limpar').onclick=()=>{['f-tipo','f-fixa','f-pessoa','f-pag','f-cat','f-status','f-busca'].forEach(id=>{if($(id))$(id).value='';});renderHist();};
 if($('f-busca'))$('f-busca').oninput=renderHist;
